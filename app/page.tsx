@@ -17,6 +17,7 @@ import Novedades from "./components/Novedades";
 import Acceso from "./components/Acceso";
 import { NOVEDADES, ULTIMA_NOVEDAD, type Novedad } from "@/lib/novedades";
 import { useInstalacion } from "@/lib/instalar";
+import { avatarSeguro } from "@/lib/seguridad";
 
 const CENTRO_INICIAL: Coordenadas = [40.489, -3.667];
 const RADIO_MISMO_BAR_KM = 0.05; // a menos de 50 m damos por hecho que estás en ese bar
@@ -126,7 +127,9 @@ export default function Home() {
     const columnas = "nombre, avatar_url, xp, racha, ultimo_dia";
     let { data } = await supabase.from("perfiles").select(columnas).eq("id", u.id).maybeSingle();
     if (!data) {
-      await supabase.from("perfiles").insert({ id: u.id, nombre: meta.full_name ?? "Cazador novato", avatar_url: meta.avatar_url ?? "" });
+      // Los metadatos de la cuenta los puede poner la propia persona: se limitan antes de guardarlos
+      const nombreInicial = String(meta.full_name ?? "").trim().slice(0, 40);
+      await supabase.from("perfiles").insert({ id: u.id, nombre: nombreInicial.length >= 2 ? nombreInicial : "Cazador novato", avatar_url: avatarSeguro(meta.avatar_url) });
       ({ data } = await supabase.from("perfiles").select(columnas).eq("id", u.id).maybeSingle());
     }
     supabase.rpc("es_admin").then(({ data: admin }) => setEsAdmin(admin === true));
@@ -134,7 +137,7 @@ export default function Home() {
     setPerfil({
       xp,
       nombre: data?.nombre ?? meta.full_name ?? "Tú",
-      avatar: data?.avatar_url || meta.avatar_url || "",
+      avatar: avatarSeguro(data?.avatar_url) || avatarSeguro(meta.avatar_url),
       racha: data?.racha ?? 0,
       ultimoDia: data?.ultimo_dia ?? null,
     });
@@ -301,6 +304,10 @@ export default function Home() {
 
   const enviar = async (d: DatosPrecio) => {
     if (!usuario || !formulario) return;
+    // Validación básica antes de enviar (la base de datos debe validar también: ver supabase/seguridad.sql)
+    if (!Number.isFinite(d.precio) || d.precio < 0.5 || d.precio > 15 || d.nombre.trim().length < 2 || d.nombre.length > 60) {
+      return avisar("Revisa el nombre del bar y el precio.");
+    }
     setEnviando(true);
     try {
       const xpAntes = perfil?.xp ?? 0;

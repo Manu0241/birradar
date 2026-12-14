@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
 import { haceCuanto } from "@/lib/bares";
+import { avatarSeguro } from "@/lib/seguridad";
 
 const MAX = 140;
 const VISIBLES = 5;
@@ -130,9 +131,9 @@ export default function NotasBar({ barId, usuario, onEntrar, avisar }: Props) {
             return (
               <li key={n.id} className="rounded-2xl bg-white p-3 ring-1 ring-tinta/10">
                 <div className="flex items-center gap-2">
-                  {n.perfiles?.avatar_url ? (
+                  {avatarSeguro(n.perfiles?.avatar_url) ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={n.perfiles.avatar_url} alt="" referrerPolicy="no-referrer" className="h-6 w-6 rounded-full object-cover" />
+                    <img src={avatarSeguro(n.perfiles?.avatar_url)} alt="" referrerPolicy="no-referrer" className="h-6 w-6 rounded-full object-cover" />
                   ) : (
                     <span className="grid h-6 w-6 place-items-center rounded-full bg-ambar text-[12px] font-extrabold">{nombre.slice(0, 1)}</span>
                   )}

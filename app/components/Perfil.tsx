@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { XP_POR_NIVEL, nivelDeXp, tituloNivel } from "@/lib/bares";
+import { avatarSeguro } from "@/lib/seguridad";
 
 export type FilaRanking = { id: string; nombre: string; avatar_url: string; xp: number };
 
@@ -21,7 +22,8 @@ type Props = {
   onCerrar: () => void;
 };
 
-function Avatar({ src, tam, nombre }: { src: string; tam: number; nombre: string }) {
+function Avatar({ src: original, tam, nombre }: { src: string; tam: number; nombre: string }) {
+  const src = avatarSeguro(original);
   return src ? (
     // eslint-disable-next-line @next/next/no-img-element
     <img src={src} alt="" width={tam} height={tam} referrerPolicy="no-referrer" className="rounded-full object-cover" style={{ width: tam, height: tam }} />

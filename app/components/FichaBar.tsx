@@ -2,6 +2,7 @@
 import type { Bar, Coordenadas } from "@/lib/bares";
 import { euros, haceCuanto, textoDistancia, urlComoLlegar } from "@/lib/bares";
 import { infoMarca } from "@/lib/marcas";
+import { avatarSeguro } from "@/lib/seguridad";
 import type { User } from "@supabase/supabase-js";
 import { iconoTapa } from "./ListaBares";
 import NotasBar from "./NotasBar";
@@ -83,9 +84,9 @@ export default function FichaBar({ bar, origen, rey, puedeActualizar, onActualiz
 
       {rey && (
         <div className="mt-3 flex items-center gap-3 rounded-2xl bg-zinc-barra p-3">
-          {rey.avatar ? (
+          {avatarSeguro(rey.avatar) ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={rey.avatar} alt="" referrerPolicy="no-referrer" className="h-11 w-11 rounded-full object-cover ring-2 ring-ambar" />
+            <img src={avatarSeguro(rey.avatar)} alt="" referrerPolicy="no-referrer" className="h-11 w-11 rounded-full object-cover ring-2 ring-ambar" />
           ) : (
             <span className="grid h-11 w-11 place-items-center rounded-full bg-ambar text-lg font-extrabold">{rey.nombre.slice(0, 1)}</span>
           )}

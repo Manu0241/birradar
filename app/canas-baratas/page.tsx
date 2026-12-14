@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { jsonParaScript } from "@/lib/seguridad";
 import { euros, haceCuanto } from "@/lib/bares";
 import { infoMarca } from "@/lib/marcas";
 import { URL_BASE, nombreBonito, obtenerBares, slugBar } from "@/lib/datos";
@@ -42,7 +43,7 @@ export default async function CanasBaratas() {
 
   return (
     <main className="mx-auto min-h-[100dvh] max-w-2xl bg-white px-5 pb-16 pt-6">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonParaScript(jsonLd) }} />
       <nav>
         <Link href="/" className="text-2xl font-extrabold tracking-[-0.04em] text-granate">
           Birradar
