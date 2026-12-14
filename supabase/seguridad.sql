@@ -1,6 +1,7 @@
 -- Endurecimiento de seguridad de la base de datos (auditoría 2026-12-14).
--- Ejecutar en Supabase → SQL Editor. Se puede ejecutar varias veces sin problema.
--- Ver SECURITY_AUDIT_REPORT.md para el porqué de cada punto.
+-- YA APLICADO en producción: la versión exacta que se ejecutó está en
+-- supabase/migraciones/2026-12-14_endurecimiento_seguridad.sql (más completa que la PARTE 2 de aquí).
+-- La PARTE 1 sigue sirviendo para revisar permisos y políticas en el futuro.
 --
 -- PARTE 1: comprobaciones de solo lectura. Ejecútalas primero y revisa el resultado.
 -- PARTE 2: cambios. Todas las restricciones son NOT VALID: no se comprueban sobre las filas

@@ -17,7 +17,12 @@ Resultado general: **la base es razonablemente sólida.** Las funciones de admin
 - **Medio:** no había cabeceras de seguridad (ni CSP, ni protección contra clickjacking, etc.), las fotos de perfil aceptaban cualquier URL (rastreo de IP de quien las ve) y el registro revelaba qué correos tienen cuenta.
 - **Bajo:** el endpoint del cron devolvía recuentos y mensajes de error internos a cualquiera, y la comparación del secreto no era de tiempo constante.
 
-Queda trabajo que **no se puede hacer desde el repositorio** porque necesita acceso de administrador a Supabase: aplicar `supabase/seguridad.sql` (permisos y validaciones en la base de datos) y revisar las políticas RLS de tablas cuyo SQL no está en el repo (sección 8).
+**Actualización (mismo día):** con acceso de administrador a Supabase (conector oficial, con autorización del propietario) se auditó la base de datos por dentro. Aparecieron dos problemas más, que se corrigieron junto con todo el endurecimiento previsto (sección 3b):
+
+- **Alto:** se podían conseguir puntos ilimitados enviando una `fecha` falsa en los precios.
+- **Medio:** la tabla `usuarios` no tenía RLS y cualquier visitante sin sesión podía escribir en ella.
+
+Lo único que queda pendiente son ajustes de paneles externos (Vercel, Supabase Auth, ntfy).
 
 ## 2. Inventario del proyecto
 
@@ -121,6 +126,49 @@ Queda trabajo que **no se puede hacer desde el repositorio** porque necesita acc
 | Logs | No se registran datos personales; los errores de cliente van a la consola del propio navegador |
 | HTTPS/TLS | Lo sirve Vercel con HSTS de 2 años |
 
+## 3b. Auditoría de la base de datos (con acceso de administrador)
+
+Se ejecutó la PARTE 1 de `supabase/seguridad.sql` y el *Security Advisor* de Supabase sobre el proyecto `BIRRABAR`. Todo lo encontrado se corrigió con la migración `endurecimiento_seguridad_2026_12`, aplicada en producción y guardada en `supabase/migraciones/2026-12-14_endurecimiento_seguridad.sql`.
+
+### V-10: Puntos ilimitados falseando la fecha de los precios
+- **Gravedad:** ALTO (integridad del ranking y los puntos)
+- **Ubicación:** permisos de columna de `resenas` + trigger `dar_xp_por_resena`
+- **Riesgo:** el usuario con sesión podía enviar `fecha` al insertar un precio. El límite de "un precio por bar cada 20 horas" y el bonus por precio antiguo se calculan con esa columna. Con fechas falsas, alguien podía sumar puntos sin límite y encabezar el ranking, o dejar un precio "actualizado" con una fecha futura. **No hay rastro de que se haya usado:** no hay precios con fecha futura ni anterior al proyecto.
+- **Corrección:** `authenticated` solo puede escribir en `resenas` las columnas que usa la app (`id_bar, formato, precio, marca, tapa, terraza, servicio, user_id`). `fecha`, `xp_ganado`, `procesada` e `id_usuario` las pone la base de datos.
+- **Verificación:** con un usuario simulado, el intento con `fecha = 2000-01-01` queda bloqueado y el precio normal se guarda con sus puntos.
+
+### V-11: Tabla `usuarios` sin RLS y escribible por cualquiera
+- **Gravedad:** MEDIO
+- **Ubicación:** `public.usuarios` (tabla antigua, vacía, que la app no usa). El Security Advisor la marcaba como ERROR.
+- **Riesgo:** cualquier visitante sin sesión podía insertar, modificar o borrar filas: basura sin límite y uso de espacio. Hoy no había datos que filtrar.
+- **Corrección:** RLS activado y todos los permisos retirados a `anon` y `authenticated`. No se ha borrado la tabla: tiene una clave ajena desde `resenas.id_usuario`. Si confirmas que no la necesitas, se puede eliminar más adelante.
+- **Verificación:** `INSERT` y `DELETE` anónimos → `permission denied`.
+
+### V-12: Columnas sensibles escribibles en `bares` y `notas`
+- **Gravedad:** BAJO
+- **Riesgo:** al crear un bar se podían rellenar `bloqueado`, `precio_oficial`, `marca_oficial` o el `id`.
+- **Corrección:** `bares` solo admite `nombre, latitud, longitud` y `notas` solo `id_bar, user_id, texto` (la fecha `creado` ya la fijaba un trigger).
+
+### Comprobado como correcto
+- `resenas` y `notas`: la política de INSERT exige `user_id = auth.uid()`. **Nadie puede publicar a nombre de otro** (probado).
+- `perfiles`: `authenticated` solo puede escribir `nombre` y `avatar_url`. **Nadie puede subirse los puntos** (probado). Por eso el apartado 2d del script no era necesario.
+- No hay políticas de UPDATE/DELETE en `bares` ni `resenas`: solo el administrador, a través de funciones que comprueban `es_admin()`. Editar o borrar lo ajeno → bloqueado (probado).
+- `admins`: RLS sin políticas (nadie la lee ni la escribe por la API).
+
+### Estado tras la migración (V-08 y V-09 aplicadas)
+- `anon` ya no tiene permisos de escritura en ninguna tabla.
+- Las funciones `admin_*` solo se pueden ejecutar con sesión (y siguen comprobando `es_admin()`). Las funciones de trigger ya no se pueden llamar por `/rpc`.
+- `nivel_para_xp` tiene un `search_path` fijo.
+- Están activas las restricciones `CHECK` de precio, formato, tapa, marca, nombres, coordenadas y foto.
+- **Prueba funcional** (usuario simulado, transacción deshecha al final, sin datos guardados ni notificaciones enviadas): crear bar, precio y nota → OK; puntos +10 → OK; ranking → OK. Los 9 abusos probados quedan bloqueados: fecha falsa, precio a nombre de otro, precio de 999 €, columna `bloqueado`, subirse los puntos, editar bares ajenos, borrar precios ajenos, funciones de administración sin serlo y tabla `usuarios`.
+- `www.birradar.es` sigue cargando los 16 bares.
+- Avisos del Security Advisor que quedan, **a propósito**: `ranking_semanal` es pública (el ranking se ve sin sesión); `admin_*` y `es_admin` se pueden ejecutar con sesión (la app las necesita y comprueban permisos por dentro); `pg_net` está en el esquema `public` (moverla puede romper las notificaciones).
+
+### Pendiente fuera del código
+- **Leaked password protection** está desactivada en Supabase Auth: Authentication → Policies/Passwords.
+- **Notificaciones por ntfy:** `avisar_movil` publica en un tema **público** de ntfy.sh, protegido solo porque su nombre es difícil de adivinar. Quien conozca el nombre puede leer los avisos (nombres, notas, precios) y mandarte avisos falsos con enlaces. Recomendación: usar un tema reservado con token de acceso, o cambiar el nombre del tema.
+- **`CRON_SECRET` en Vercel** (V-06).
+
 ## 4. Pruebas realizadas
 
 | Prueba | Tipo | Resultado |
@@ -153,20 +201,24 @@ Queda trabajo que **no se puede hacer desde el repositorio** porque necesita acc
 | V-05 | Enumeración de cuentas en el registro | Media/Baja | **Corregida** (revisión de código; sin prueba con cuentas reales) |
 | V-06 | Cron: fuga de datos internos y comparación no constante | Baja | **Corregida** (verificada); falta configurar `CRON_SECRET` |
 | V-07 | Nombre de perfil sin límite; sin validación previa del precio | Baja | **Corregida** en el cliente; validación en servidor pendiente (V-09) |
-| V-08 | Rol `anon` con permisos de escritura de tabla; `admin_*` ejecutables sin sesión | Baja | **Pendiente**: script listo en `supabase/seguridad.sql` |
-| V-09 | Sin validación de datos en la base de datos | Media (no confirmada) | **Pendiente**: script listo en `supabase/seguridad.sql` |
+| V-08 | Rol `anon` con permisos de escritura de tabla; `admin_*` ejecutables sin sesión | Baja | **Corregida** en producción (verificada) |
+| V-09 | Sin validación de datos en la base de datos (confirmado: no existía) | Media | **Corregida** en producción (verificada) |
+| V-10 | Puntos ilimitados falseando `fecha` en `resenas` | Alta | **Corregida** en producción (verificada) |
+| V-11 | Tabla `usuarios` sin RLS, escribible por anónimos | Media | **Corregida** en producción (verificada) |
+| V-12 | Columnas sensibles escribibles en `bares` / `notas` | Baja | **Corregida** en producción (verificada) |
+| V-13 | Tema público de ntfy para avisos de administración | Baja | **Pendiente** (configuración de ntfy) |
+| V-14 | Leaked password protection desactivada | Baja | **Pendiente** (panel de Supabase Auth) |
 | R-01 | Historial de ubicación deducible de cada usuario | Media | **No corregida** (cambio de diseño, ver sección 7) |
-| R-02 | Políticas RLS de `bares`, `resenas`, `perfiles` no verificables | — | **Sin verificar** (no están en el repo) |
+| R-02 | Políticas RLS de `bares`, `resenas`, `perfiles` | — | **Verificadas**: correctas (sección 3b) |
 
-## 6. Vulnerabilidades que no se han podido corregir desde el repositorio
+## 6. Vulnerabilidades que no se han podido corregir
 
-1. **V-08 y V-09:** hace falta ejecutar `supabase/seguridad.sql` en el SQL Editor de Supabase. Ejecuta primero la PARTE 1 (solo lectura) y revisa lo que sale. El apartado 2d (impedir que alguien se suba los puntos a mano) está comentado: aplícalo solo si la consulta 1b muestra que `authenticated` puede hacer `UPDATE` en `perfiles` **y** el trigger que suma puntos es `SECURITY DEFINER`.
-2. **R-02:** las políticas RLS de `bares`, `resenas`, `perfiles` y `admins`, y las funciones `es_admin`, `ranking_semanal`, `admin_borrar_bar`, `admin_borrar_resena` y `admin_renombrar_bar`, no están en el repositorio. Desde fuera se comprobó que anónimos no pueden usarlas, pero no se pudo comprobar con una cuenta normal que:
-   - no se puede insertar un precio con el `user_id` de otra persona;
-   - no se pueden editar ni borrar bares o precios ajenos;
-   - no se puede modificar `xp`/`nivel` del propio perfil.
+Las que dependían de la base de datos (V-08, V-09, R-02) ya están resueltas (sección 3b). Quedan solo ajustes en paneles externos, que no se pueden hacer desde el código ni desde la base de datos:
 
-   La consulta 1b del script lo muestra en un minuto. Recomendación: guardar todo ese SQL en `supabase/` para que se pueda auditar.
+1. **`CRON_SECRET` en Vercel** (V-06, baja).
+2. **Leaked password protection** en Supabase Auth (V-14, baja).
+3. **Tema de ntfy** con token de acceso o con otro nombre (V-13, baja).
+4. **Privacidad de la ubicación** (R-01, media): es una decisión de diseño, ver la sección 7.
 
 ## 7. Riesgos residuales
 
@@ -204,4 +256,5 @@ Queda trabajo que **no se puede hacer desde el repositorio** porque necesita acc
 | `app/components/Acceso.tsx` | Registro sin enumeración de cuentas |
 | `app/api/keepalive/route.ts` | Sin fuga de datos; comparación en tiempo constante |
 | `app/robots.ts` | `/cartel/` excluido |
-| `supabase/seguridad.sql` (nuevo) | Auditoría y endurecimiento de la base de datos (**pendiente de ejecutar**) |
+| `supabase/seguridad.sql` (nuevo) | Consultas de auditoría de la base de datos (PARTE 1, reutilizable) |
+| `supabase/migraciones/2026-12-14_endurecimiento_seguridad.sql` (nuevo) | Migración **aplicada** en producción |
