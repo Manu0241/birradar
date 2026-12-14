@@ -10,7 +10,7 @@ function mensajeError(msg: string) {
   const m = msg.toLowerCase();
   if (m.includes("invalid login credentials")) return "Correo o contraseña incorrectos.";
   if (m.includes("email not confirmed")) return "Aún no has verificado tu correo. Te hemos enviado un código nuevo.";
-  if (m.includes("already registered") || m.includes("already been registered")) return "Ya hay una cuenta con este correo. Entra o recupera tu contraseña.";
+  if (m.includes("already registered") || m.includes("already been registered")) return "No se ha podido crear la cuenta. Si ya tienes una, entra o recupera tu contraseña.";
   if (m.includes("expired") || (m.includes("invalid") && m.includes("token"))) return "El código no es correcto o ha caducado. Pide uno nuevo.";
   if (m.includes("not authorized")) return "Ahora mismo no podemos enviar correos a esta dirección. Entra con Google o inténtalo más tarde.";
   if (m.includes("rate limit") || m.includes("security purposes")) return "Hemos enviado demasiados correos seguidos. Espera un minuto y vuelve a intentarlo.";
@@ -98,14 +98,15 @@ export default function Acceso({ onCerrar, onEntrado }: { onCerrar: () => void; 
       if (nombre.trim().length < 2) throw new Error("Pon un nombre de usuario de al menos 2 letras.");
       if (clave.length < 8) throw new Error("password should be at least 8 characters");
       if (!mayorEdad) throw new Error("Pon la marca de que tienes 18 años o más para crear la cuenta.");
-      const { data, error } = await supabase.auth.signUp({
+      const { error } = await supabase.auth.signUp({
         email: email.trim(),
         password: clave,
         options: { data: { full_name: nombre.trim(), mayor_de_18: true } },
       });
       if (error) throw error;
-      // Supabase no avisa si el correo ya existía: en ese caso no devuelve identidades
-      if (data.user && data.user.identities && data.user.identities.length === 0) throw new Error("already registered");
+      // Si el correo ya tenía cuenta, Supabase no devuelve identidades y no manda código.
+      // No lo decimos aquí (permitiría averiguar qué correos están registrados):
+      // se muestra la misma pantalla, que explica qué hacer si ya tenías cuenta.
       setParaRecuperar(false);
       empezarEspera();
       setModo("codigo");
@@ -151,7 +152,12 @@ export default function Acceso({ onCerrar, onEntrado }: { onCerrar: () => void; 
   const titulos: Record<Modo, [string, string]> = {
     inicio: ["Entra en Birradar", "Para añadir precios y sumar puntos."],
     registro: ["Crea tu cuenta", "Te enviaremos un código para verificar tu correo."],
-    codigo: ["Revisa tu correo", `Te hemos enviado un correo a ${email.trim()}. Escribe aquí el código de 6 dígitos o pulsa el botón del correo.`],
+    codigo: [
+      "Revisa tu correo",
+      `Si los datos son correctos, te llegará un correo a ${email.trim()}. Escribe aquí el código de 6 dígitos o pulsa el botón del correo.${
+        paraRecuperar ? "" : " Si ya tenías cuenta con este correo no te llegará código: vuelve y entra, o recupera tu contraseña."
+      }`,
+    ],
     recuperar: ["¿Olvidaste tu contraseña?", "Te enviamos un código para crear una nueva."],
     nuevaClave: ["Nueva contraseña", "Elige una contraseña de al menos 8 caracteres."],
   };

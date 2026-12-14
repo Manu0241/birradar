@@ -5,6 +5,7 @@ import type { User } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
 import { euros, fechaMs, haceCuanto, urlVerEnMapa } from "@/lib/bares";
 import { infoMarca } from "@/lib/marcas";
+import { avatarSeguro } from "@/lib/seguridad";
 
 type ResenaPanel = {
   id: string;
@@ -316,8 +317,9 @@ export default function Panel() {
             return (
               <li key={c.id} className={`rounded-2xl bg-white p-3 ring-1 ${c.bloqueado ? "ring-granate" : "ring-tinta/10"}`}>
                 <div className="flex items-start gap-3">
-                  {c.avatar_url ? (
-                    <img src={c.avatar_url} alt="" referrerPolicy="no-referrer" className="h-11 w-11 shrink-0 rounded-full object-cover" />
+                  {avatarSeguro(c.avatar_url) ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={avatarSeguro(c.avatar_url)} alt="" referrerPolicy="no-referrer" className="h-11 w-11 shrink-0 rounded-full object-cover" />
                   ) : (
                     <div className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-zinc-barra text-lg font-extrabold text-tinta/50">
                       {nombre.trim().charAt(0).toUpperCase()}
