@@ -199,26 +199,23 @@ Se ejecutó la PARTE 1 de `supabase/seguridad.sql` y el *Security Advisor* de Su
 | V-03 | Sin cabeceras de seguridad / clickjacking / `X-Powered-By` | Media | **Corregida** (verificada; CSP con `'unsafe-inline'` en scripts) |
 | V-04 | Fotos de perfil con URL arbitraria | Media | **Corregida** en la app (verificada); `CHECK` en la base de datos pendiente de aplicar |
 | V-05 | Enumeración de cuentas en el registro | Media/Baja | **Corregida** (revisión de código; sin prueba con cuentas reales) |
-| V-06 | Cron: fuga de datos internos y comparación no constante | Baja | **Corregida** (verificada); falta configurar `CRON_SECRET` |
+| V-06 | Cron: fuga de datos internos y comparación no constante | Baja | **Corregida** (verificada); `CRON_SECRET` creado en Vercel el 14/12 y producción redesplegada: `/api/keepalive` → 401 sin secreto |
 | V-07 | Nombre de perfil sin límite; sin validación previa del precio | Baja | **Corregida** en el cliente; validación en servidor pendiente (V-09) |
 | V-08 | Rol `anon` con permisos de escritura de tabla; `admin_*` ejecutables sin sesión | Baja | **Corregida** en producción (verificada) |
 | V-09 | Sin validación de datos en la base de datos (confirmado: no existía) | Media | **Corregida** en producción (verificada) |
 | V-10 | Puntos ilimitados falseando `fecha` en `resenas` | Alta | **Corregida** en producción (verificada) |
 | V-11 | Tabla `usuarios` sin RLS, escribible por anónimos | Media | **Corregida** en producción (verificada) |
 | V-12 | Columnas sensibles escribibles en `bares` / `notas` | Baja | **Corregida** en producción (verificada) |
-| V-13 | Tema público de ntfy para avisos de administración | Baja | **Pendiente** (configuración de ntfy) |
-| V-14 | Leaked password protection desactivada | Baja | **Pendiente** (panel de Supabase Auth) |
+| V-13 | Tema público de ntfy para avisos de administración | Baja | **Mitigada**: tema cambiado por uno aleatorio nuevo (migración `ntfy_tema_nuevo_2026_12`); sigue siendo un tema público de ntfy.sh |
+| V-14 | Leaked password protection desactivada | Baja | **No aplicable**: solo existe en el plan Pro de Supabase y la organización está en el gratuito |
 | R-01 | Historial de ubicación deducible de cada usuario | Media | **No corregida** (cambio de diseño, ver sección 7) |
 | R-02 | Políticas RLS de `bares`, `resenas`, `perfiles` | — | **Verificadas**: correctas (sección 3b) |
 
 ## 6. Vulnerabilidades que no se han podido corregir
 
-Las que dependían de la base de datos (V-08, V-09, R-02) ya están resueltas (sección 3b). Quedan solo ajustes en paneles externos, que no se pueden hacer desde el código ni desde la base de datos:
-
-1. **`CRON_SECRET` en Vercel** (V-06, baja).
-2. **Leaked password protection** en Supabase Auth (V-14, baja).
-3. **Tema de ntfy** con token de acceso o con otro nombre (V-13, baja).
-4. **Privacidad de la ubicación** (R-01, media): es una decisión de diseño, ver la sección 7.
+- **V-14, Leaked password protection:** necesita el plan Pro de Supabase. Mientras tanto, la app exige un mínimo de 8 caracteres. Se recomienda subir también ese mínimo en Supabase (Authentication → Providers → Email).
+- **V-13, avisos por ntfy:** el tema nuevo es aleatorio, pero ntfy.sh sigue siendo un servicio público. Para cerrarlo del todo haría falta una cuenta de ntfy con un tema reservado y un token, guardado en Supabase Vault.
+- **R-01, privacidad de la ubicación:** decisión de diseño pendiente (sección 7).
 
 ## 7. Riesgos residuales
 
